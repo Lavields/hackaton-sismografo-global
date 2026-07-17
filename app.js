@@ -39,7 +39,7 @@ class ServicioDatos {
     return null;
   }
 
-  /* --- Fetch individual con caché --- */
+  /* --- Fetch individual con caché--- */
   async #fetchEndpoint(endpoint) {
     const cached = this.#leerCache(endpoint.key);
     if (cached) return cached;
