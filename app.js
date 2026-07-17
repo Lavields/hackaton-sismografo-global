@@ -20,7 +20,7 @@ class ServicioDatos {
   #CACHE_PREFIX = 'sismografo_cache_';
   #CACHE_TTL    = 5 * 60 * 1000; // 5 minutos
 
-  /* --- Caché --- */
+  /* --- Caché  --- */
   #guardarCache(key, data) {
     const payload = { timestamp: Date.now(), data };
     localStorage.setItem(this.#CACHE_PREFIX + key, JSON.stringify(payload));
