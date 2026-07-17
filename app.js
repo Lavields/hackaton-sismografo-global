@@ -383,17 +383,17 @@ class ControladorUI {
       const medals = ['🥇','🥈','🥉'];
       const rankDisplay = i < 3 ? medals[i] : `<span class="text-slate-400 dark:text-slate-500 font-mono text-sm">#${i+1}</span>`;
       return `
-        <div class="flex items-center gap-3 group">
+        <div class="flex items-center gap-2 group min-w-0">
           <div class="w-7 text-center flex-shrink-0">${rankDisplay}</div>
-          <div class="flex-1 space-y-1.5">
-            <div class="flex items-center justify-between gap-2 text-sm">
-              <span class="font-medium truncate max-w-[55%] group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors">${q.properties.place || 'Desconocido'}</span>
-              <div class="flex items-center gap-2 flex-shrink-0">
-                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${severityClass}">${severityLabel}</span>
-                <span class="font-bold tabular-nums text-slate-700 dark:text-slate-200">M ${formatter.format(mag)}</span>
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="flex items-center justify-between gap-2 text-sm min-w-0">
+              <span class="font-medium truncate min-w-0 flex-1 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors">${q.properties.place || 'Desconocido'}</span>
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <span class="hidden sm:inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full border ${severityClass}">${severityLabel}</span>
+                <span class="font-bold tabular-nums text-slate-700 dark:text-slate-200 text-sm">M ${formatter.format(mag)}</span>
               </div>
             </div>
-            <div class="h-2.5 bg-slate-100 dark:bg-slate-700/80 rounded-full overflow-hidden">
+            <div class="h-2.5 bg-slate-100 dark:bg-slate-700/80 rounded-full overflow-hidden w-full">
               <div class="h-full bg-gradient-to-r ${barColor} rounded-full progress-animated shadow-sm" style="width: ${pct}%"></div>
             </div>
           </div>
