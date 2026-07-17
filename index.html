@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sismógrafo Global — Explorador de Datos Sísmicos en Tiempo Real</title>
+  <!-- Favicons -->
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+  <meta name="description" content="Explora datos sísmicos en tiempo real de todo el mundo. Visualiza terremotos, magnitudes, alertas de tsunami y actividad en Chile con datos oficiales del USGS." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50:  '#eef7ff',
+              100: '#d9edff',
+              200: '#bce0ff',
+              300: '#8ecdff',
+              400: '#59b0ff',
+              500: '#338bff',
+              600: '#1a6af5',
+              700: '#1354e1',
+              800: '#1644b6',
+              900: '#183d8f',
+              950: '#142757',
+            },
+            surface: {
+              light: '#f0f4f8',
+              dark:  '#080e1a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; }
+
+    /* ── Theme transitions ── */
+    .theme-transition,
+    .theme-transition *,
+    .theme-transition *::before,
+    .theme-transition *::after {
+      transition: background-color 0.4s ease, color 0.3s ease,
+                  border-color 0.3s ease, box-shadow 0.3s ease !important;
+    }
+
+    /* ── Spinner ── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 0.8s linear infinite; }
+
+    /* ── Scroll gallery animation ── */
+    @keyframes fade-in-up {
+      from { opacity: 0; transform: translateY(60px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .gallery-item {
+      animation: fade-in-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+
+    /* ── Progress bar animation ── */
+    @keyframes grow { from { width: 0; } }
+    .progress-animated { animation: grow 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* ── Metric counter animation ── */
+    @keyframes count-up {
+      from { opacity: 0; transform: translateY(20px) scale(0.8); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .metric-animate {
+      animation: count-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
+    .dark ::-webkit-scrollbar-thumb { background: #334155; }
+
+    /* ── Live pulse ── */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+      50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+    .pulse-live {
+      animation: pulse-dot 2s ease-in-out infinite;
+      border-radius: 50%;
+    }
+
+    /* ── Hero seismic wave SVG ── */
+    @keyframes seismic-wave {
+      0% { stroke-dashoffset: 1000; }
+      100% { stroke-dashoffset: 0; }
+    }
+    .seismic-line {
+      stroke-dasharray: 1000;
+      stroke-dashoffset: 1000;
+      animation: seismic-wave 3s ease-out forwards;
+    }
+
+    /* ── Glassmorphism ── */
+    .glass {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .dark .glass {
+      background: rgba(15, 23, 42, 0.6);
+    }
+
+    /* ── Hero gradient ── */
+    .hero-bg {
+      background: linear-gradient(135deg, #080e1a 0%, #0f172a 40%, #142757 70%, #1354e1 100%);
+    }
+
+    /* ── Card hover glow ── */
+    .card-glow:hover {
+      box-shadow: 0 0 0 1px rgba(51, 139, 255, 0.3), 0 20px 40px -12px rgba(51, 139, 255, 0.15);
+    }
+
+    /* ── Magnitude badge shimmer ── */
+    @keyframes shimmer {
+      from { background-position: -200% center; }
+      to { background-position: 200% center; }
+    }
+
+    /* ── Floating particles for hero ── */
+    @keyframes float-up {
+      0% { transform: translateY(0) scale(1); opacity: 0.6; }
+      100% { transform: translateY(-100vh) scale(0); opacity: 0; }
+    }
+    .particle {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(51, 139, 255, 0.3);
+      animation: float-up linear infinite;
+    }
+
+    /* ── Section entrance ── */
+    @keyframes slide-in-left {
+      from { opacity: 0; transform: translateX(-30px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .slide-in { animation: slide-in-left 0.6s ease-out both; }
+
+    /* ── Tab active indicator ── */
+    .nav-link {
+      position: relative;
+    }
+    .nav-link::after {
+      content: '';
+      position: absolute;
+      bottom: -2px;
+      left: 50%;
+      width: 0;
+      height: 2px;
+      background: linear-gradient(90deg, #338bff, #8ecdff);
+      border-radius: 2px;
+      transform: translateX(-50%);
+      transition: width 0.3s ease;
+    }
+    .nav-link:hover::after { width: 70%; }
+
+    /* ── Quake card border gradient ── */
+    .quake-border {
+      border: 1px solid transparent;
+      background-clip: padding-box;
+      transition: all 0.25s ease;
+    }
+    .quake-border:hover {
+      border-color: rgba(51, 139, 255, 0.35);
+      transform: translateY(-2px);
+    }
+
+    /* ── Section divider ── */
+    .section-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(51, 139, 255, 0.3), transparent);
+    }
+  </style>
+</head>
+
+<body class="bg-surface-light dark:bg-surface-dark text-slate-800 dark:text-slate-200 min-h-screen flex flex-col transition-colors duration-300">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-50 bg-white/80 dark:bg-slate-900/90 backdrop-blur-xl border-b border-slate-200/60 dark:border-slate-700/40 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+
+        <!-- Logo & Title -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center shadow-lg shadow-brand-500/30">
+            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h2l3-9 4 18 3-9h4" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg font-bold leading-tight bg-gradient-to-r from-slate-900 to-brand-700 dark:from-white dark:to-brand-300 bg-clip-text text-transparent">Sismógrafo Global</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Explorador de Datos Sísmicos — USGS</p>
+          </div>
+        </div>
+
+        <!-- Nav -->
+        <nav class="hidden md:flex items-center gap-1" role="navigation" aria-label="Secciones principales">
+          <a href="#metricas" id="nav-metricas" class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">Métricas</a>
+          <a href="#grafico"  id="nav-grafico"  class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">Gráfico</a>
+          <a href="#comparativa" id="nav-comparativa" class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">Top 10</a>
+          <a href="#galeria"  id="nav-galeria"  class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">Galería</a>
+          <a href="#chile"    id="nav-chile"    class="nav-link px-3 py-2 rounded-lg text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">🇨🇱 Chile</a>
+        </nav>
+
+        <!-- Right controls -->
+        <div class="flex items-center gap-3">
+          <span id="liveIndicator" class="hidden sm:flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800/50">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-live inline-block"></span>
+            En vivo
+          </span>
+          <button id="themeToggle" aria-label="Cambiar tema" class="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-all shadow-sm hover:shadow-md">
+            <!-- Sun icon -->
+            <svg class="w-5 h-5 text-amber-500 absolute transition-all duration-300 dark:opacity-0 dark:rotate-90 dark:scale-0 opacity-100 rotate-0 scale-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+            </svg>
+            <!-- Moon icon -->
+            <svg class="w-5 h-5 text-brand-400 absolute transition-all duration-300 dark:opacity-100 dark:rotate-0 dark:scale-100 opacity-0 -rotate-90 scale-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== HERO ==================== -->
+  <section id="hero" class="hero-bg relative overflow-hidden" aria-label="Bienvenida">
+    <!-- Floating particles -->
+    <div class="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      <div class="particle w-2 h-2" style="left:10%; animation-duration:8s; animation-delay:0s;"></div>
+      <div class="particle w-1 h-1" style="left:30%; animation-duration:12s; animation-delay:2s;"></div>
+      <div class="particle w-3 h-3" style="left:50%; animation-duration:10s; animation-delay:4s;"></div>
+      <div class="particle w-1.5 h-1.5" style="left:70%; animation-duration:9s; animation-delay:1s;"></div>
+      <div class="particle w-2 h-2" style="left:85%; animation-duration:11s; animation-delay:3s;"></div>
+      <div class="particle w-1 h-1" style="left:20%; animation-duration:7s; animation-delay:5s;"></div>
+      <div class="particle w-2.5 h-2.5" style="left:60%; animation-duration:13s; animation-delay:2.5s;"></div>
+    </div>
+
+    <!-- Seismic wave SVG background -->
+    <div class="absolute inset-0 opacity-10" aria-hidden="true">
+      <svg class="w-full h-full" viewBox="0 0 1440 320" preserveAspectRatio="none">
+        <polyline class="seismic-line" points="0,160 80,160 100,80 120,240 140,120 160,200 180,100 200,180 220,140 240,160 280,160 300,60 320,260 340,100 360,220 380,120 400,180 420,150 440,160 520,160 540,40 560,280 580,80 600,240 620,100 640,200 660,140 680,160 760,160 780,60 800,260 820,100 840,200 860,130 880,180 900,150 920,160 1000,160 1020,80 1040,230 1060,110 1080,200 1100,140 1120,170 1140,150 1200,160 1220,90 1240,220 1260,120 1280,190 1300,150 1440,160"
+          fill="none" stroke="#338bff" stroke-width="2"/>
+      </svg>
+    </div>
+
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28">
+      <div class="text-center max-w-3xl mx-auto">
+        <!-- Badge -->
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-300 text-xs font-semibold uppercase tracking-widest mb-6">
+          <span class="w-1.5 h-1.5 rounded-full bg-brand-400 pulse-live inline-block"></span>
+          Datos en tiempo real · USGS
+        </div>
+
+        <h2 class="text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight mb-6">
+          Monitorea la
+          <span class="bg-gradient-to-r from-brand-400 to-cyan-400 bg-clip-text text-transparent"> actividad sísmica </span>
+          del planeta
+        </h2>
+
+        <p class="text-lg text-slate-400 leading-relaxed mb-10">
+          Visualiza terremotos en tiempo real desde cualquier rincón del mundo. Datos oficiales del
+          <span class="text-brand-400 font-semibold">USGS</span> — magnitudes, profundidades, alertas de tsunami y más.
+        </p>
+
+        <!-- CTA Buttons -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <a href="#metricas" id="hero-cta-metricas" class="px-8 py-3.5 bg-brand-500 hover:bg-brand-600 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg shadow-brand-500/30 hover:shadow-brand-500/50 hover:-translate-y-0.5 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h2l3-9 4 18 3-9h4"/></svg>
+            Ver sismos ahora
+          </a>
+          <a href="#galeria" id="hero-cta-galeria" class="px-8 py-3.5 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl transition-all duration-200 border border-white/20 hover:border-white/40 hover:-translate-y-0.5">
+            Explorar galería
+          </a>
+        </div>
+
+        <!-- Hero Stats -->
+        <div class="mt-16 grid grid-cols-3 gap-6 max-w-lg mx-auto">
+          <div class="text-center">
+            <p class="text-2xl font-bold text-white">3</p>
+            <p class="text-xs text-slate-400 mt-1">Fuentes USGS</p>
+          </div>
+          <div class="text-center border-x border-white/10">
+            <p class="text-2xl font-bold text-white">5 min</p>
+            <p class="text-xs text-slate-400 mt-1">Caché actualiz.</p>
+          </div>
+          <div class="text-center">
+            <p class="text-2xl font-bold text-white">24/7</p>
+            <p class="text-xs text-slate-400 mt-1">Monitoreo global</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wave separator -->
+    <div class="absolute bottom-0 left-0 right-0" aria-hidden="true">
+      <svg viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full">
+        <path d="M0 60L60 50C120 40 240 20 360 15C480 10 600 20 720 28C840 36 960 42 1080 40C1200 38 1320 28 1380 23L1440 18V60H0Z" class="fill-surface-light dark:fill-surface-dark"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN ==================== -->
+  <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 space-y-14" role="main">
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 z-[100] bg-surface-dark/80 backdrop-blur-md flex flex-col items-center justify-center gap-6" role="status" aria-live="polite">
+      <div class="relative">
+        <div class="w-20 h-20 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center">
+          <div class="w-12 h-12 border-3 border-brand-800 border-t-brand-400 rounded-full spinner"></div>
+        </div>
+        <div class="absolute -inset-2 rounded-full border border-brand-500/10 animate-ping"></div>
+      </div>
+      <div class="text-center">
+        <p class="text-base font-semibold text-white">Obteniendo datos sísmicos</p>
+        <p class="text-sm text-slate-400 mt-1">Conectando con el USGS...</p>
+      </div>
+    </div>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" class="hidden bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/50 rounded-2xl p-6 shadow-lg" role="alert">
+      <div class="flex items-start gap-4">
+        <div class="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-900/50 flex items-center justify-center flex-shrink-0">
+          <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </div>
+        <div class="flex-1">
+          <h3 class="font-semibold text-red-800 dark:text-red-300">Error al cargar datos</h3>
+          <p id="errorMessage" class="text-sm text-red-600 dark:text-red-400 mt-1"></p>
+          <button id="retryBtn" class="mt-3 px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors">Reintentar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== SECTION: Métricas ===== -->
+    <section id="metricas" aria-labelledby="metricas-title" class="space-y-6 scroll-mt-20">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <div class="w-1 h-6 bg-gradient-to-b from-brand-500 to-brand-700 rounded-full"></div>
+            <h2 id="metricas-title" class="text-2xl font-bold">Métricas Clave</h2>
+          </div>
+          <p class="text-sm text-slate-500 dark:text-slate-400 ml-3" id="metricas-subtitle">Resumen de actividad sísmica en tiempo real</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="metricsGrid">
+        <!-- Metric: Total Sismos -->
+        <article class="bg-white dark:bg-slate-800/40 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-700/30 shadow-sm card-glow transition-all hover:shadow-lg group">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-brand-500/10 to-brand-700/20 flex items-center justify-center ring-1 ring-brand-500/20 group-hover:ring-brand-500/40 transition-all">
+              <svg class="w-5 h-5 text-brand-600 dark:text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h2l3-9 4 18 3-9h4"/></svg>
+            </div>
+            <span class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Total</span>
+          </div>
+          <p id="metricTotal" class="text-4xl font-bold bg-gradient-to-br from-slate-800 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent metric-animate">—</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 font-medium">Sismos detectados</p>
+        </article>
+
+        <!-- Metric: Mayor Magnitud -->
+        <article class="bg-white dark:bg-slate-800/40 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-700/30 shadow-sm card-glow transition-all hover:shadow-lg group">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500/10 to-red-500/20 flex items-center justify-center ring-1 ring-orange-500/20 group-hover:ring-orange-500/40 transition-all">
+              <svg class="w-5 h-5 text-orange-600 dark:text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <span class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Récord</span>
+          </div>
+          <p id="metricMaxMag" class="text-4xl font-bold bg-gradient-to-br from-orange-600 to-red-600 dark:from-orange-400 dark:to-red-400 bg-clip-text text-transparent metric-animate">—</p>
+          <p id="metricMaxMagLoc" class="text-xs text-slate-500 dark:text-slate-400 mt-2 truncate font-medium"></p>
+        </article>
+
+        <!-- Metric: Más Reciente -->
+        <article class="bg-white dark:bg-slate-800/40 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-700/30 shadow-sm card-glow transition-all hover:shadow-lg group">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/10 to-teal-500/20 flex items-center justify-center ring-1 ring-emerald-500/20 group-hover:ring-emerald-500/40 transition-all">
+              <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            </div>
+            <span class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Reciente</span>
+          </div>
+          <p id="metricLatest" class="text-4xl font-bold bg-gradient-to-br from-emerald-600 to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent metric-animate">—</p>
+          <p id="metricLatestTime" class="text-xs text-slate-500 dark:text-slate-400 mt-2 truncate font-medium"></p>
+        </article>
+
+        <!-- Metric: Tsunami Alerts -->
+        <article class="bg-white dark:bg-slate-800/40 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-700/30 shadow-sm card-glow transition-all hover:shadow-lg group">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500/10 to-pink-500/20 flex items-center justify-center ring-1 ring-rose-500/20 group-hover:ring-rose-500/40 transition-all">
+              <svg class="w-5 h-5 text-rose-600 dark:text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+            <span class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Alertas</span>
+          </div>
+          <p id="metricTsunami" class="text-4xl font-bold bg-gradient-to-br from-rose-600 to-pink-600 dark:from-rose-400 dark:to-pink-400 bg-clip-text text-transparent metric-animate">—</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 font-medium">Alertas de tsunami</p>
+        </article>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- ===== SECTION: Filtros + Gráfico ===== -->
+    <section id="grafico" aria-labelledby="grafico-title" class="space-y-6 scroll-mt-20">
+      <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <div class="w-1 h-6 bg-gradient-to-b from-violet-500 to-purple-700 rounded-full"></div>
+            <h2 id="grafico-title" class="text-2xl font-bold">Distribución por Magnitud</h2>
+          </div>
+          <p class="text-sm text-slate-500 dark:text-slate-400 ml-3" id="grafico-subtitle">Histograma interactivo de sismos filtrados</p>
+        </div>
+        <!-- Controls -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label for="filterMag" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">Magnitud mínima</label>
+            <select id="filterMag" class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all shadow-sm hover:border-brand-400 dark:hover:border-brand-500 cursor-pointer">
+              <option value="0">Todas las magnitudes</option>
+              <option value="1">&gt; 1.0</option>
+              <option value="2.5">&gt; 2.5</option>
+              <option value="4.5">&gt; 4.5</option>
+              <option value="6">&gt; 6.0</option>
+            </select>
+          </div>
+          <div>
+            <label for="searchLocation" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">Buscar ubicación</label>
+            <div class="relative">
+              <input id="searchLocation" type="text" placeholder="ej: California, Japan..." class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl pl-9 pr-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all shadow-sm hover:border-brand-400 dark:hover:border-brand-500 w-52" autocomplete="off" />
+              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/30 shadow-sm p-6">
+        <div class="relative h-72 sm:h-96">
+          <canvas id="magnitudeChart" aria-label="Histograma de magnitudes sísmicas"></canvas>
+        </div>
+        <p id="chartCount" class="text-center text-xs text-slate-500 dark:text-slate-400 mt-4 font-medium"></p>
+      </div>
+    </section>
+
+    <!-- ===== SECTION: Listado de Sismos ===== -->
+    <section id="listado" aria-labelledby="listado-title" class="space-y-6 scroll-mt-20">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <div class="w-1 h-6 bg-gradient-to-b from-amber-500 to-orange-600 rounded-full"></div>
+            <h2 id="listado-title" class="text-2xl font-bold">Listado de Sismos</h2>
+          </div>
+          <p class="text-sm text-slate-500 dark:text-slate-400 ml-3" id="listado-subtitle">Todos los eventos filtrados ordenados por tiempo</p>
+        </div>
+        <span id="listCount" class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700"></span>
+      </div>
+      <div id="quakeList" class="grid gap-3">
+        <!-- Quake items render here -->
+      </div>
+      <!-- Botón colapsar / expandir -->
+      <div class="flex justify-center mt-4">
+        <button id="listToggleBtn" class="hidden flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-brand-50 dark:hover:bg-brand-950/60 hover:text-brand-600 dark:hover:text-brand-400 border border-slate-200 dark:border-slate-700 transition-all duration-200 shadow-sm hover:shadow-md">
+          <!-- texto inyectado por JS -->
+        </button>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- ===== SECTION: Comparativa Visual (Progress Bars) ===== -->
+    <section id="comparativa" aria-labelledby="comparativa-title" class="space-y-6 scroll-mt-20">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <div class="w-1 h-6 bg-gradient-to-b from-red-500 to-rose-700 rounded-full"></div>
+          <h2 id="comparativa-title" class="text-2xl font-bold">Top 10 — Magnitudes</h2>
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400 ml-3" id="comparativa-subtitle">Comparativa visual de los sismos más potentes</p>
+      </div>
+      <div id="comparisonBars" class="bg-white dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/30 shadow-sm p-6 space-y-5">
+        <!-- Bars render here -->
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- ===== ASIDE: Gallery (CSS Scroll Animations) ===== -->
+    <aside id="galeria" aria-labelledby="galeria-title" class="space-y-6 scroll-mt-20">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <div class="w-1 h-6 bg-gradient-to-b from-cyan-500 to-sky-700 rounded-full"></div>
+          <h2 id="galeria-title" class="text-2xl font-bold">Galería — Fallas Tectónicas &amp; Sismos Históricos</h2>
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400 ml-3">Explora imágenes mientras haces scroll</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        <!-- Gallery Item 1 -->
+        <article class="gallery-item group bg-white dark:bg-slate-800/40 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/30 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+          <div class="h-52 overflow-hidden relative">
+            <img src="assets/gallery/san_andreas_fault.jpg"
+                 alt="Vista aérea de la Falla de San Andrés en California al atardecer"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+            <span class="absolute top-3 left-3 bg-amber-500/90 text-white text-xs font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">Falla Geológica</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-bold text-lg leading-snug">La Falla de San Andrés</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">Una de las fallas transformantes más conocidas del mundo, con 1200 km de extensión a lo largo de California.</p>
+          </div>
+        </article>
+
+        <!-- Gallery Item 2 -->
+        <article class="gallery-item group bg-white dark:bg-slate-800/40 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/30 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+          <div class="h-52 overflow-hidden relative">
+            <img src="assets/gallery/tsunami_indian_ocean.jpg"
+                 alt="Ola de tsunami gigante en el océano Índico durante tormenta"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+            <span class="absolute top-3 left-3 bg-blue-500/90 text-white text-xs font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">Tsunami</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-bold text-lg leading-snug">Terremoto del Océano Índico 2004</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">El terremoto más mortal registrado, magnitud 9.1-9.3, que provocó un devastador tsunami en el océano Índico.</p>
+          </div>
+        </article>
+
+        <!-- Gallery Item 3 -->
+        <article class="gallery-item group bg-white dark:bg-slate-800/40 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/30 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+          <div class="h-52 overflow-hidden relative">
+            <img src="assets/gallery/ring_of_fire.jpg"
+                 alt="Mapa del Anillo de Fuego del Pacífico con volcanes activos"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+            <span class="absolute top-3 left-3 bg-red-500/90 text-white text-xs font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">Anillo de Fuego</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-bold text-lg leading-snug">Anillo de Fuego del Pacífico</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">Zona de alta actividad sísmica y volcánica que rodea el océano Pacífico, responsable del 90% de terremotos.</p>
+          </div>
+        </article>
+
+        <!-- Gallery Item 4 -->
+        <article class="gallery-item group bg-white dark:bg-slate-800/40 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/30 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+          <div class="h-52 overflow-hidden relative">
+            <img src="assets/gallery/mariana_trench.jpg"
+                 alt="Visualización submarina de la Fosa de las Marianas con criaturas bioluminiscentes"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+            <span class="absolute top-3 left-3 bg-teal-500/90 text-white text-xs font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">Fosa Marina</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-bold text-lg leading-snug">Fosa de las Marianas</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">El punto más profundo de los océanos, donde la placa del Pacífico se sumerge bajo la placa filipina.</p>
+          </div>
+        </article>
+
+        <!-- Gallery Item 5 -->
+        <article class="gallery-item group bg-white dark:bg-slate-800/40 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/30 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+          <div class="h-52 overflow-hidden relative">
+            <img src="assets/gallery/valdivia_chile.jpg"
+                 alt="Fotografía histórica del terremoto de Valdivia Chile 1960"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+            <span class="absolute top-3 left-3 bg-slate-700/90 text-white text-xs font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">🇨🇱 Histórico</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-bold text-lg leading-snug">Terremoto de Chile 1960</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">El terremoto más potente jamás registrado, magnitud 9.5, ocurrido en Valdivia, Chile.</p>
+          </div>
+        </article>
+
+        <!-- Gallery Item 6 -->
+        <article class="gallery-item group bg-white dark:bg-slate-800/40 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/30 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+          <div class="h-52 overflow-hidden relative">
+            <img src="assets/gallery/tectonic_plates.jpg"
+                 alt="Visualización 3D del movimiento de placas tectónicas con magma"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+            <span class="absolute top-3 left-3 bg-orange-500/90 text-white text-xs font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">Tectónica</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-bold text-lg leading-snug">Placas Tectónicas en Movimiento</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">Las placas tectónicas se mueven entre 2 y 10 centímetros al año, generando la actividad sísmica continua.</p>
+          </div>
+        </article>
+      </div>
+    </aside>
+
+    <div class="section-divider"></div>
+
+    <!-- ===== SECTION: Chile Dedicated ===== -->
+    <section id="chile" aria-labelledby="chile-title" class="space-y-6 scroll-mt-20">
+      <div class="flex items-center gap-3 flex-wrap">
+        <div class="flex items-center gap-2">
+          <div class="w-1 h-6 bg-gradient-to-b from-red-500 to-blue-600 rounded-full"></div>
+          <span class="text-3xl" aria-hidden="true">🇨🇱</span>
+        </div>
+        <div>
+          <h2 id="chile-title" class="text-2xl font-bold">Sismos en Chile</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1" id="chile-subtitle">Eventos detectados con epicentro en territorio chileno</p>
+        </div>
+        <span id="chileCount" class="ml-auto bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-xs font-bold px-3 py-1.5 rounded-full border border-red-200 dark:border-red-800/50"></span>
+      </div>
+      <div id="chileList" class="grid gap-3">
+        <!-- Chile items render here -->
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="bg-white dark:bg-slate-900/80 border-t border-slate-200/80 dark:border-slate-700/40 mt-auto backdrop-blur-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center shadow-md shadow-brand-500/20">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h2l3-9 4 18 3-9h4" />
+            </svg>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-slate-800 dark:text-white">Sismógrafo Global</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Proyecto Hackathon 2026</p>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            Datos por
+            <a href="https://earthquake.usgs.gov/" target="_blank" rel="noopener noreferrer" class="text-brand-600 dark:text-brand-400 font-semibold hover:underline">USGS Earthquake Hazards Program</a>
+          </p>
+          <span class="text-slate-300 dark:text-slate-600 hidden sm:inline" aria-hidden="true">·</span>
+          <p class="text-xs text-slate-400 dark:text-slate-500">
+            Actualizado:
+            <time id="serverTimestamp" datetime="" class="font-mono font-medium text-slate-600 dark:text-slate-300">—</time>
+          </p>
+        </div>
+
+        <p class="text-xs text-slate-400 dark:text-slate-500">
+          &copy; 2026 Sismógrafo Global
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
