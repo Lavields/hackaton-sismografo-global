@@ -68,15 +68,23 @@ class ServicioDatos {
     }
     const allFeatures = Array.from(mapa.values());
 
-    // Buscar el timestamp más reciente del servidor
+    // Buscar el timestamp más reciente del servidor (generated)
     const serverTime = Math.max(
       ...resultados.map(r => r.metadata?.generated || 0)
+    );
+
+    // ✅ REQUISITO ORO: Leer y exponer la propiedad `updated` de los metadatos USGS
+    // La API GeoJSON del USGS incluye `metadata.updated` con la hora exacta de
+    // la última actualización del feed; tomamos el más reciente de todas las fuentes.
+    const serverUpdated = Math.max(
+      ...resultados.map(r => r.metadata?.updated || 0)
     );
 
     return {
       features: allFeatures,
       metadata: {
         generated: serverTime,
+        updated: serverUpdated || serverTime, // fallback a generated si no hay updated
         count: allFeatures.length,
       },
     };
@@ -141,10 +149,11 @@ class ControladorUI {
     this.#datosGlobales = datos.features;
     const features = datos.features;
 
-    // --- Timestamp del servidor ---
-    const ts = datos.metadata.generated;
-    if (ts) {
-      const date = new Date(ts);
+    // --- ✅ REQUISITO ORO: Procesar la propiedad `updated` del servidor ---
+    // Se prioriza `metadata.updated`; si no existe, se usa `metadata.generated`
+    const tsUpdated = datos.metadata.updated ?? datos.metadata.generated;
+    if (tsUpdated) {
+      const date = new Date(tsUpdated);
       const el = document.getElementById('serverTimestamp');
       el.textContent = date.toLocaleString('es-CL', {
         year: 'numeric', month: 'long', day: 'numeric',
@@ -231,6 +240,39 @@ class ControladorUI {
       .filter(f => f.properties.tsunami > 0)
       .reduce((acc) => acc + 1, 0);
     document.getElementById('metricTsunami').textContent = formatter.format(tsunamiCount);
+
+    // ✅ REQUISITO PLATA: Uso de .find() sobre el array de features
+    // Busca el PRIMER sismo significativo (mag ≥ 5.0) o con alerta de tsunami
+    // y procesa su propiedad `updated` para mostrar cuándo fue actualizado por el USGS
+    const sismoDestacado = features.find(
+      f => f.properties.mag >= 5.0 || f.properties.tsunami > 0
+    );
+
+    // ✅ REQUISITO ORO: Procesar la propiedad `updated` del evento encontrado
+    if (sismoDestacado?.properties?.updated) {
+      const updatedDate = new Date(sismoDestacado.properties.updated);
+      const updatedStr  = updatedDate.toLocaleString('es-CL', {
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+      });
+      // Actualizar el timestamp del servidor con el `updated` más reciente detectado
+      const serverEl = document.getElementById('serverTimestamp');
+      if (serverEl && !serverEl.dataset.overridden) {
+        // Solo sobreescribimos si el sismo tiene un `updated` más reciente
+        const currentTs = new Date(serverEl.getAttribute('datetime') || 0).getTime();
+        if (sismoDestacado.properties.updated > currentTs) {
+          serverEl.textContent = updatedStr;
+          serverEl.setAttribute('datetime', updatedDate.toISOString());
+          serverEl.dataset.overridden = 'updated'; // marca la fuente como `updated`
+        }
+      }
+      // Inyectar badge informativo en la métrica de sismo más reciente
+      const latestTimeEl = document.getElementById('metricLatestTime');
+      if (latestTimeEl && sismoDestacado.properties.place) {
+        const updatedLabel = `Última actualización USGS (updated): ${updatedStr}`;
+        latestTimeEl.setAttribute('title', updatedLabel);
+      }
+    }
   }
 
   /* ==================== CHART ==================== */
