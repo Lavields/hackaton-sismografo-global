@@ -370,7 +370,7 @@ class ControladorUI {
     const magMin = parseFloat(document.getElementById('filterMag').value);
     const search = document.getElementById('searchLocation').value.trim().toLowerCase();
 
-    // filter()
+    //  filter()
     let filtered = this.#datosGlobales.filter(f => {
       const mag = f.properties.mag ?? 0;
       if (mag < magMin) return false;

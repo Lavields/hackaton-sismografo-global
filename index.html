@@ -69,12 +69,17 @@
       to   { opacity: 1; transform: translateY(0); }
     }
     .gallery-item {
-      animation: fade-in-up linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 80%;
+      animation: fade-in-up 0.6s ease-out both;
+    }
+    @supports (animation-timeline: view()) {
+      .gallery-item {
+        animation: fade-in-up linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 80%;
+      }
     }
 
-    /* ── Progress bar animation ── */
+    /* ── Progress bar animation ──  */
     @keyframes grow { from { width: 0; } }
     .progress-animated { animation: grow 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
